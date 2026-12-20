@@ -1,31 +1,36 @@
-"""Обучение второго RuBERT с теми же параметрами и независимой инициализацией."""
+"""Обучение одного нового RuBERT с параметрами первого запуска и другим seed."""
+
+import argparse
 
 import torch
 
 from config import Config
-from ensemble import FIRST, SECOND, SECOND_SEED
+from ensemble import FIRST, SECOND, SECOND_SEED, THIRD, THIRD_SEED
 from model import AvitoModelOneMLP
 from train import TRAIN
 
 
-def main():
+def main(*, third=False):
     # Нужны только метаданные. Веса первого запуска в новую модель не загружаем.
     checkpoint = torch.load(FIRST, map_location="meta", weights_only=True)
     if checkpoint["model_class"] != AvitoModelOneMLP.__name__:
         raise ValueError(f"В {FIRST} ожидалась AvitoModelOneMLP")
     saved = checkpoint["config"]
-    if saved["seed"] == SECOND_SEED:
-        raise ValueError("Укажи другой SECOND_SEED в ensemble.py")
+    seed, output = (THIRD_SEED, THIRD) if third else (SECOND_SEED, SECOND)
+    if seed == saved["seed"] or (third and seed == SECOND_SEED):
+        raise ValueError("Для каждой модели нужен свой seed в ensemble.py")
     cfg = Config(**{
         **saved,
-        "seed": SECOND_SEED,
-        "checkpoint_root": str(SECOND.parent.parent),
-        "experiment_name": SECOND.parent.name,
+        "seed": seed,
+        "checkpoint_root": str(output.parent.parent),
+        "experiment_name": output.parent.name,
         "thresholds": {},
     })
-    print(f"Seed первой модели {saved['seed']}, второй {cfg.seed} | {SECOND}")
+    print(f"Seed первой модели {saved['seed']}, новой {cfg.seed} | {output}")
     TRAIN(cfg, model_cls=AvitoModelOneMLP, checkpoint_path=None)
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--third", action="store_true", help="Обучить только третью модель")
+    main(third=parser.parse_args().third)
